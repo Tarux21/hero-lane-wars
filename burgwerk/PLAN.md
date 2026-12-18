@@ -15,6 +15,13 @@ Ein mittelalterliches Aufbauspiel fürs Handy, hochkant, gesteuert mit Antippen.
 | Spieldauer bis König | Etwa ein Monat oder länger, bei mehreren kurzen Runden am Tag |
 | Speichern | Automatisch im Claude-Konto, zusätzlich eine Sicherung im Handy-Browser |
 
+## Bedienung
+
+- Oben eine Leiste mit Gold, wichtigen Rohstoffen, Einwohnern und Zufriedenheit.
+- Unten eine feste Leiste mit fünf Reitern: **Karte, Bauen, Lager, Krone, Reich**.
+- **Bauen** und **Krone** öffnen sich als Blatt, das von unten über die Karte geschoben wird.
+- **Lager** und **Gebäude-Info** öffnen sich als geteilter Bildschirm: oben die Karte, unten das Menü. In der Gebäude-Info bleibt das angetippte Gebäude oben markiert, unten stehen Stufe, Arbeiter, Produktion, Ausbau und der Pause-Knopf.
+
 ## Kernschleife
 
 1. Rohstoffe gewinnen: Holz, Stein, Lehm, Erz, Getreide und so weiter.
@@ -142,5 +149,4 @@ Vor jeder sichtbaren Neuerung gibt es 2–3 Varianten zum Anschauen. Umgesetzt w
 ## Noch offen, wird später entschieden
 
 - Genaue Zahlen für Kosten, Zeiten und Produktion. Die kommen aus dem Balance-Test.
-- Aussehen der Bedienleiste und der Menüs. Dazu zeige ich Varianten zu Beginn von Phase 1.
 - Die genaue Grenze für Offline-Fortschritt. Vorschlag: 8 Stunden, durch Upgrades erweiterbar.
