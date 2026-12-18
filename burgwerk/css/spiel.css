@@ -1,0 +1,75 @@
+:root{--papier:#fbf3df;--braun:#4a3020;--braun2:#7a5f45;--gelb:#ffcf3f;--rot:#b8432c;--gruen:#5fa83a;--gras:#8bc45b;color-scheme:light}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--gras);font:15px/1.35 Nunito,system-ui,sans-serif;color:var(--braun);user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--rot);outline-offset:2px}
+h2{font:400 21px/1.1 "Lilita One",system-ui,sans-serif;margin:0}
+#karte{position:fixed;left:0;right:0;top:0;width:100%;height:100%;touch-action:none;display:block}
+body.geteilt #karte{height:48%}
+/* Kopfleiste */
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 6px) 6px 0;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;pointer-events:none;z-index:5}
+.chip{display:flex;align-items:center;gap:3px;background:var(--papier);border:2px solid var(--braun);border-radius:20px;padding:2px 8px 2px 4px;font-weight:800;font-size:13px;white-space:nowrap;box-shadow:0 2px 0 #0002}
+.chip.voll{background:#ffe2a0}
+.ico{width:18px;height:18px;flex:none;display:block}
+#hinweis{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 72px);z-index:6;background:var(--braun);color:#fff;border-radius:14px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800}
+#hinweis button{background:var(--papier);color:var(--braun);border:0;border-radius:10px;padding:8px 12px;font-weight:800;min-height:40px}
+/* Leiste unten */
+#leiste{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--papier);border-top:3px solid var(--braun);padding:4px 2px calc(env(safe-area-inset-bottom) + 6px);z-index:20}
+#leiste button{display:grid;justify-items:center;gap:1px;background:none;border:0;font-weight:800;font-size:12px;padding:2px 0;min-height:48px;cursor:pointer}
+#leiste button i{display:grid;place-items:center;width:34px;height:30px;border-radius:9px;background:#efe1bd;border:2px solid var(--braun)}
+#leiste button.an{color:var(--rot)}
+#leiste button.an i{background:var(--gelb)}
+#leiste svg{width:22px;height:22px}
+/* Blatt und geteiltes Feld */
+.blatt,.teil{position:fixed;left:0;right:0;background:var(--papier);border-top:3px solid var(--braun);z-index:15;display:flex;flex-direction:column}
+.blatt{bottom:var(--leiste,62px);max-height:68%;border-radius:20px 20px 0 0;box-shadow:0 -6px 20px #0003;animation:hoch .22s ease-out}
+.teil{top:48%;bottom:var(--leiste,62px)}
+@keyframes hoch{from{transform:translateY(40%);opacity:.3}}
+.kopf{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px}
+.zu{width:40px;height:40px;border-radius:50%;border:2px solid var(--braun);background:#efe1bd;font-size:22px;font-weight:800;line-height:1;cursor:pointer}
+.inhalt{overflow-y:auto;padding:0 12px 14px;-webkit-overflow-scrolling:touch}
+.kats{display:flex;gap:5px;overflow-x:auto;padding-bottom:6px}
+.kats button{flex:none;border:2px solid var(--braun);border-radius:12px;background:#fff;padding:4px 11px;font-weight:800;min-height:36px;cursor:pointer}
+.kats button.an{background:var(--gelb)}
+.karten{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}
+.karte{background:#fff;border:2px solid var(--braun);border-radius:12px;padding:5px 4px 6px;text-align:center;font-weight:800;font-size:13px;cursor:pointer;min-height:44px}
+.karte svg{width:100%;height:52px;display:block}
+.karte svg.ico{width:15px;height:15px;display:inline-block;vertical-align:-3px}
+.karte small{display:block;font-weight:700;color:var(--braun2);font-size:11.5px;line-height:1.3}
+.karte .fehlt{color:var(--rot)}
+.karte.zu-teuer{background:#fff7ee}
+.karte.gesperrt{opacity:.55;cursor:default}
+.leer{color:var(--braun2);margin:6px 0}
+/* Info und Lager */
+.zeile{display:grid;grid-template-columns:76px 1fr auto;gap:8px;align-items:center;margin:6px 0;font-weight:800;font-size:14px}
+.balken{height:12px;border-radius:7px;background:#e9dcbc;overflow:hidden;border:1.5px solid var(--braun)}
+.balken i{display:block;height:100%;background:var(--gruen)}
+.balken i.rot{background:#d4553b}
+.werte{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:6px 0 10px}
+.wert{background:#fff;border:2px solid var(--braun);border-radius:12px;padding:6px 8px}
+.wert b{display:block;font:400 20px/1.1 "Lilita One",sans-serif}
+.wert span{font-size:12px;color:var(--braun2);font-weight:700}
+.knopf{display:block;width:100%;min-height:48px;border:2px solid var(--braun);border-radius:14px;background:var(--gelb);font:400 18px "Lilita One",sans-serif;cursor:pointer;box-shadow:0 3px 0 var(--braun);margin-top:8px}
+.knopf.zweit{background:#fff;font-size:16px}
+.knopf:disabled{background:#e9dcbc;color:var(--braun2);box-shadow:none;cursor:default}
+.kosten{display:flex;flex-wrap:wrap;gap:4px 10px;font-weight:800;margin:4px 0}
+.kosten span{display:flex;align-items:center;gap:3px}
+.kosten .fehlt{color:var(--rot)}
+p.text{margin:0 0 6px;color:var(--braun2);font-weight:700}
+h3{font:400 17px "Lilita One",sans-serif;margin:12px 0 4px}
+.ziel{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:8px 0;font-weight:800}
+.ziel .balken{grid-column:1/-1}
+.ok{color:#3c7f2c}
+/* Meldungen */
+#toast{position:fixed;left:50%;bottom:calc(var(--leiste,62px) + 14px);transform:translate(-50%,20px);background:var(--braun);color:#fff;font-weight:800;padding:9px 16px;border-radius:14px;opacity:0;transition:.25s;z-index:40;pointer-events:none;max-width:90%;text-align:center}
+#toast.zeigen{opacity:1;transform:translate(-50%,0)}
+#dialog{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:50;padding:20px}
+#dialog .box{background:var(--papier);border:3px solid var(--braun);border-radius:20px;padding:18px;max-width:340px;width:100%}
+#dialog .box p{margin:6px 0}
+.platz{cursor:pointer}
+@keyframes puls{50%{opacity:.45}}
+.puls{animation:puls 1s infinite}
+@keyframes rauch{to{transform:translateY(-6px);opacity:.2}}
+.rauch{animation:rauch 2.5s ease-out infinite alternate}
+@media(prefers-reduced-motion:reduce){.puls,.rauch,.blatt{animation:none}}

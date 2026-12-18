@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Burgwerk</title>
+<meta name="claude:search" content="Burgwerk ist ein mittelalterliches Aufbauspiel fürs Handy im Bilderbuch-Stil. Man baut auf einer Karte mit Bauplätzen Holzfäller, Steinbruch, Jägerhütte, Brunnen und Hütten, versorgt die Siedler und baut Gebäude in fünf sichtbaren Stufen aus. Gespielt wird hochkant mit Antippen, ähnlich einem Aufbau- oder Idle-Spiel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/spiel.css">
+</head>
+<body>
+<svg id="karte" xmlns="http://www.w3.org/2000/svg" aria-label="Karte der Siedlung"><g id="welt"></g></svg>
+<div id="hud"></div>
+<div id="hinweis" hidden></div>
+<div id="blatt" class="blatt" hidden><div class="kopf"><h2 id="blattTitel"></h2><button id="blattZu" class="zu" aria-label="Schließen">×</button></div><div id="blattInhalt" class="inhalt"></div></div>
+<div id="teil" class="teil" hidden><div class="kopf"><h2 id="teilTitel"></h2><button id="teilZu" class="zu" aria-label="Schließen">×</button></div><div id="teilInhalt" class="inhalt"></div></div>
+<nav id="leiste"></nav>
+<div id="toast" role="status"></div>
+<div id="dialog" hidden><div class="box"><h2 id="dlgTitel"></h2><div id="dlgText"></div><button id="dlgOk" class="knopf">Weiter</button></div></div>
+<script src="js/daten.js"></script>
+<script src="js/spiel.js"></script>
+<script src="js/grafik.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
