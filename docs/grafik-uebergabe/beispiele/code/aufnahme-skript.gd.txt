@@ -1,0 +1,573 @@
+extends SceneTree
+## Aufnahme-Skript für die Grafik-Bestandsaufnahme. Liegt NICHT im Spiel und ändert keine Spieldatei.
+## Es lädt die unveränderte Hauptszene, hält Wellen und Bots an (keine Partie), stellt Figuren mit den
+## spieleigenen Funktionen auf (_spawn_unit, _make_figure, skills.cast_slot) und speichert Standbilder.
+## Aufruf: godot --path <kopie>/godot --fixed-fps 30 --script aufnahme.gd -- --team=1 --no-bots --hero=tank --job=<name> --out=<ordner>
+## Dazu schreibt es die Zähler des Renderers (Draw Calls, Dreiecke, Speicher) je Bild in <out>/zaehler.jsonl.
+
+var g: Node
+var job := ""
+var out := ""
+var cam: Camera3D
+
+
+func _initialize() -> void:
+	RenderingServer.render_loop_enabled = false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--job="):
+			job = a.substr(6)
+		elif a.begins_with("--out="):
+			out = a.substr(6)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	g = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(g)
+	current_scene = g
+	await frames(3)
+	if g.started:
+		for s in g.sides:
+			s["wave_t"] = 1e9          # keine Wellen: es läuft keine Partie
+		g.cam_test_x = 0.0             # Maus am Rand verschiebt die Kamera nicht
+		cam = Camera3D.new()
+		cam.fov = 45
+		cam.far = 500
+		g.add_child(cam)
+	await call("job_" + job)
+	print("FERTIG ", job)
+	quit()
+
+
+## n Spielbilder weiterlaufen lassen. Gezeichnet wird nur kurz vor der Aufnahme (Software-Renderer ist langsam); Partikel und Animationen laufen trotzdem.
+## Die Oberfläche wird solange ausgeblendet und für die letzten 2 Bilder wieder eingeblendet.
+func frames(n: int) -> void:
+	RenderingServer.render_loop_enabled = false
+	var layers: Array = []
+	if n > 3 and g != null and g.started:
+		for c in g.get_children():
+			if c is CanvasLayer and c.visible:
+				layers.append(c)
+				c.visible = false
+	for i in n:
+		if i == n - 2:
+			for c in layers:
+				c.visible = true
+		await process_frame
+
+
+func shot(name: String) -> void:
+	if FileAccess.file_exists(out + "/" + name + ".png"):          # schon vorhanden: abgebrochene Reihe fortsetzen
+		return
+	var t0 := Time.get_ticks_msec()
+	RenderingServer.render_loop_enabled = true
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	printerr("BILD ", name, " ", Time.get_ticks_msec() - t0, " ms")
+	root.get_texture().get_image().save_png(out + "/" + name + ".png")
+	var vp := root.get_viewport_rid()
+	var T := RenderingServer
+	var row := {"bild": name, "aufloesung": str(root.size)}
+	for ty in [["sichtbar", T.VIEWPORT_RENDER_INFO_TYPE_VISIBLE], ["schatten", T.VIEWPORT_RENDER_INFO_TYPE_SHADOW], ["canvas", T.VIEWPORT_RENDER_INFO_TYPE_CANVAS]]:
+		row[ty[0]] = {"objekte": T.viewport_get_render_info(vp, ty[1], T.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+			"dreiecke": T.viewport_get_render_info(vp, ty[1], T.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+			"drawcalls": T.viewport_get_render_info(vp, ty[1], T.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)}
+	row["texturspeicher_mb"] = snappedf(T.get_rendering_info(T.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, 0.1)
+	row["puffer_mb"] = snappedf(T.get_rendering_info(T.RENDERING_INFO_BUFFER_MEM_USED) / 1048576.0, 0.1)
+	row["video_mb"] = snappedf(T.get_rendering_info(T.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0, 0.1)
+	row["ram_mb"] = snappedf(OS.get_static_memory_usage() / 1048576.0, 0.1)
+	if g != null:
+		var c := {}
+		_count(g, c)
+		row["knoten"] = c
+		if g.started:
+			row["monster"] = g.sides[0]["units"].size()
+	var f := FileAccess.open(out + "/zaehler.jsonl", FileAccess.READ_WRITE if FileAccess.file_exists(out + "/zaehler.jsonl") else FileAccess.WRITE)
+	f.seek_end()
+	f.store_line(JSON.stringify(row))
+	f.close()
+	RenderingServer.render_loop_enabled = false
+
+
+func _count(n: Node, c: Dictionary) -> void:
+	c["alle"] = int(c.get("alle", 0)) + 1
+	var k := n.get_class()
+	if k in ["MeshInstance3D", "MultiMeshInstance3D", "CPUParticles3D", "GPUParticles3D", "OmniLight3D", "SpotLight3D", "DirectionalLight3D", "Skeleton3D", "AnimationPlayer", "AnimationTree", "Label3D"]:
+		c[k] = int(c.get(k, 0)) + 1
+	if n is CPUParticles3D and n.emitting:
+		c["partikel_aktiv"] = int(c.get("partikel_aktiv", 0)) + n.amount
+	if n is MultiMeshInstance3D:
+		c["multimesh_instanzen"] = int(c.get("multimesh_instanzen", 0)) + n.multimesh.instance_count
+	if n is AnimationPlayer and n.is_playing():
+		c["animationen_laufend"] = int(c.get("animationen_laufend", 0)) + 1
+	for ch in n.get_children():
+		_count(ch, c)
+
+
+## Oberfläche und schwebende Zahlen ausblenden
+func ui(on: bool) -> void:
+	for n in g.get_children():
+		if n is CanvasLayer:
+			n.visible = on
+
+
+func own_cam(pos: Vector3, target: Vector3, fov: float = 45.0) -> void:
+	cam.fov = fov
+	cam.position = pos
+	cam.look_at(target)
+	cam.make_current()
+
+
+func game_cam() -> void:
+	g.cam.make_current()
+
+
+## Spielkamera (58 Grad, 28 m) frei auf eine Lane-Stelle setzen
+func game_view(gx: float, dx: float = 0.0, dist: float = 28.0, pitch: float = 58.0) -> void:
+	g.cam_pitch = pitch
+	g.cam_dist = dist
+	g.cam_free = true
+	g.cam_focus = g._wp(gx, 0.0, 0) + Vector3(dx, 0, 0)
+	g.cam_init = false
+	g.cam.make_current()
+
+
+func unit(type: String, x: float, y: float) -> Dictionary:
+	g._spawn_unit(type, 0.0, 1.0, 0)
+	var u: Dictionary = g.units[g.units.size() - 1]
+	u["x"] = x
+	u["y"] = y
+	u["vis"] = Vector2(x, y)
+	u["stun"] = 1e6
+	return u
+
+
+func hero_at(x: float, y: float = 0.0) -> void:
+	g.hero["x"] = x
+	g.hero["y"] = y
+	g.hero["vis"] = Vector2(x, y)
+	g.hero["move_to"] = null
+	g.hero["target"] = null
+
+
+# ---------------------------------------------------------------- Menü
+func _menu_scale() -> void:                       # Standardfenster 1280x720, nur doppelt fein gerendert
+	var f := float(root.size.y) / 720.0
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root.content_scale_size = root.size
+	root.content_scale_factor = f
+
+
+func _click(key: String) -> void:
+	var t: Control = g.menu_obj.target(key)
+	if t is Button:
+		if t.toggle_mode:
+			t.button_pressed = true
+		t.pressed.emit()
+	await frames(6)
+
+
+func job_menue() -> void:
+	_menu_scale()
+	await frames(6)
+	await shot("01_hauptmenue")
+	await _click("single")
+	await shot("02a_klassenauswahl")
+	for k in ["tank", "damage", "caster"]:
+		await _click("class_" + k)
+		await shot("02_klassenauswahl_" + k)
+	await _click("options")
+	await shot("02z_optionen")
+
+
+# ---------------------------------------------------------------- Spielfeld
+func job_spielfeld() -> void:
+	await frames(40)
+	await shot("03a_spielfeld_start_mit_ui")
+	hero_at(700.0)
+	await frames(30)
+	await shot("03b_spielfeld_stadt_mit_ui")
+	hero_at(1700.0)
+	await frames(30)
+	await shot("03c_spielfeld_felder_mit_ui")
+	hero_at(120.0)
+	await frames(10)
+	ui(false)
+	for e in [["04a_ohne_ui_burghof", -250.0, 28.0], ["04b_ohne_ui_tor", 60.0, 28.0], ["04c_ohne_ui_stadt", 700.0, 28.0], ["04d_ohne_ui_felder", 1750.0, 28.0], ["04e_ohne_ui_wald_spawn", 2800.0, 28.0]]:
+		game_view(e[1], 0.0, e[2])
+		await frames(20)
+		await shot(e[0])
+	var c: Vector3 = g.decor.camp_c
+	own_cam(c + Vector3(0, 16, 14), c)
+	await frames(10)
+	await shot("04f_ohne_ui_lager_gesendete_monster")
+	own_cam(Vector3(8, 95, 40), Vector3(8, 0, -45))
+	await frames(6)
+	await shot("04g_uebersicht_karte_ganz")
+	own_cam(Vector3(-16, 9, 22), Vector3(2, 3, -4), 55)
+	await frames(6)
+	await shot("04h_burghof_augenhoehe")
+	own_cam(Vector3(0.5, 3.2, -46), Vector3(0, 3.0, -10), 55)
+	await frames(6)
+	await shot("04i_stadt_augenhoehe")
+
+
+func job_karte() -> void:                          # andere Karten / Spielmodi (nur Standbild)
+	var nm := "karte"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--name="):
+			nm = a.substr(7)
+	hero_at(900.0)
+	await frames(40)
+	await shot(nm)
+
+
+# ---------------------------------------------------------------- Figuren nah
+## Eine Figur wie im Spiel laden (gleiche Funktion, gleiche Höhe, gleiches Licht) und von vier Seiten nebeneinander stellen
+func _figs(path: String, h: float, center: Vector3, gap: float, yaws: Array, anim: String, frac: float) -> void:
+	for i in yaws.size():
+		var fig: Dictionary = g._make_figure(path, h)
+		var n: Node3D = fig["model"]
+		g.add_child(n)
+		n.add_to_group("aufbau")
+		n.position = center + Vector3((i - (yaws.size() - 1) / 2.0) * gap, 0, 0)
+		(fig["inner"] as Node3D).rotation.y = yaws[i]
+		var ap: AnimationPlayer = fig["anim"]
+		if ap != null and ap.has_animation(anim):
+			ap.play(anim)
+			ap.seek(ap.get_animation(anim).length * frac, true)
+			ap.pause()
+
+
+func _clear() -> void:
+	for n in get_nodes_in_group("aufbau"):
+		n.queue_free()
+	await frames(2)
+
+
+## Freie Stelle auf dem Feldweg (Bildmitte), damit nichts verdeckt
+const PLATZ := Vector3(0, 0, -62)
+
+
+func job_figuren() -> void:
+	cam.far = 60.0                 # Porträts: Hintergrund ab 60 m weglassen (Rechenzeit), Figur und Licht unverändert
+	ui(false)
+	(g.hero["node"] as Node3D).visible = false
+	g.set_process(false)
+	var hm: Dictionary = g.HERO_MODEL
+	var nr := {"tank": "05", "damage": "06", "caster": "07"}
+	for k in ["tank", "damage", "caster", "ranger", "druid", "necro"]:
+		var m: Array = hm[k]
+		var pre: String = str(nr.get(k, "18")) + "_" + k
+		_figs(m[0], m[4], PLATZ, 3.3, [0.0, PI / 2.0, PI, -PI / 2.0], m[3], 0.3)
+		own_cam(PLATZ + Vector3(0, 2.6, 11.5), PLATZ + Vector3(0, 1.45, 0), 36)
+		await frames(6)
+		await shot(pre + "_a_vorn_seite_hinten")
+		await _clear()
+		_figs(m[0], m[4], PLATZ, 3.0, [0.35], m[3], 0.3)
+		own_cam(PLATZ + Vector3(0, 1.9, 5.2), PLATZ + Vector3(0, 1.55, 0), 40)
+		await frames(6)
+		await shot(pre + "_b_nah")
+		own_cam(PLATZ + Vector3(0.0, 2.75, 1.75), PLATZ + Vector3(0, 2.6, 0), 40)
+		await frames(4)
+		await shot(pre + "_c_gesicht")
+		await _clear()
+		var ap_names: Array = []
+		var tmp: Dictionary = g._make_figure(m[0], m[4])
+		for an in (tmp["anim"] as AnimationPlayer).get_animation_list():
+			ap_names.append(an)
+		(tmp["model"] as Node).free()
+		for i in ap_names.size():
+			var before := get_nodes_in_group("aufbau").size()
+			_figs(m[0], m[4], PLATZ + Vector3((i - (ap_names.size() - 1) / 2.0) * 3.1, 0, 0), 1.0, [0.5], ap_names[i], 0.45)
+			var l := Label3D.new()
+			l.text = ap_names[i]
+			l.font_size = 60
+			l.outline_size = 14
+			l.pixel_size = 0.007
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.position = PLATZ + Vector3((i - (ap_names.size() - 1) / 2.0) * 3.1, 3.9, 0)
+			l.add_to_group("aufbau")
+			g.add_child(l)
+		var w := ap_names.size() * 3.1
+		own_cam(PLATZ + Vector3(0, 3.5, maxf(12.0, w * 0.93)), PLATZ + Vector3(0, 1.7, 0), 36)
+		await frames(6)
+		await shot(pre + "_d_animationen")
+		await _clear()
+
+
+func job_monster() -> void:
+	cam.far = 60.0                 # Porträts: Hintergrund ab 60 m weglassen (Rechenzeit), Figur und Licht unverändert
+	ui(false)
+	(g.hero["node"] as Node3D).visible = false
+	g.set_process(false)
+	var names := {"grunt": "Pilzling (Grunt)", "tank": "Borkengolem (Brocken)", "archer": "Dornspinne (Schütze)", "fast": "Pestratte (Läufer)", "elite": "Sumpftroll (Elite)", "boss": "Gifthydra (Boss)"}
+	var hoch := func(t: String) -> float: return float(Data_units()[t]["r"]) * 0.05 * 2.8
+	# Übersicht der normalen Monster, dann Elite und Boss mit einem Pilzling als Größenvergleich
+	for grp in [["08_monster_normal_uebersicht", ["grunt", "tank", "archer", "fast"], 2.6, 9.0], ["09_elite_und_boss_uebersicht", ["grunt", "elite", "boss"], 3.6, 11.0]]:
+		var ts: Array = grp[1]
+		for i in ts.size():
+			var x: float = (i - (ts.size() - 1) / 2.0) * float(grp[2])
+			_figs(g.unit_model_path(ts[i]), hoch.call(ts[i]), PLATZ + Vector3(x, 0, 0), 1.0, [0.45], "Idle", 0.3)
+			var l := Label3D.new()
+			l.text = "%s\n%.2f m" % [names[ts[i]], hoch.call(ts[i])]
+			l.font_size = 48
+			l.outline_size = 12
+			l.pixel_size = 0.005
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.position = PLATZ + Vector3(x, hoch.call(ts[i]) + 0.55, 0)
+			l.add_to_group("aufbau")
+			g.add_child(l)
+		own_cam(PLATZ + Vector3(0, 3.0, float(grp[3])), PLATZ + Vector3(0, 1.2, 0), 40)
+		await frames(6)
+		await shot(grp[0])
+		await _clear()
+	for t in ["grunt", "tank", "archer", "fast", "elite", "boss"]:
+		var h: float = hoch.call(t)
+		var breit: float = {"grunt": 1.15, "tank": 1.5, "archer": 2.3, "fast": 3.0, "elite": 1.35, "boss": 1.55}[t]
+		_figs(g.unit_model_path(t), h, PLATZ, h * breit, [0.0, PI / 2.0, PI, -PI / 2.0], "Idle", 0.3)
+		var dist: float = h * breit * 4.6
+		own_cam(PLATZ + Vector3(0, h * 1.1, dist), PLATZ + Vector3(0, h * 0.5, 0), 36)
+		await frames(6)
+		await shot(("09" if t in ["elite", "boss"] else "08") + "_" + t + "_vorn_seite_hinten")
+		await _clear()
+		var k := 0
+		for an in [["Idle", 0.3], ["Walk", 0.25], ["Walk", 0.75], ["Attack", 0.5]]:
+			_figs(g.unit_model_path(t), h, PLATZ + Vector3((k - 1.5) * h * breit, 0, 0), 1.0, [0.6], an[0], an[1])
+			k += 1
+		own_cam(PLATZ + Vector3(0, h * 1.1, dist), PLATZ + Vector3(0, h * 0.5, 0), 36)
+		await frames(6)
+		await shot(("09" if t in ["elite", "boss"] else "08") + "_" + t + "_animationen")
+		await _clear()
+
+
+func Data_units() -> Dictionary:
+	return root.get_node("Data").units
+
+
+func job_bewohner() -> void:
+	cam.far = 60.0                 # Porträts: Hintergrund ab 60 m weglassen (Rechenzeit), Figur und Licht unverändert
+	ui(false)
+	(g.hero["node"] as Node3D).visible = false
+	g.set_process(false)
+	var L := [["Smith", 2.9], ["Wache", 2.95], ["Bauer", 2.85], ["Baeuerin", 2.75], ["Buergerin", 2.8]]
+	for i in L.size():
+		_figs("res://assets/heroes/%s.glb" % L[i][0], L[i][1], PLATZ + Vector3((i - 2.0) * 2.7, 0, 0), 1.0, [0.3], "Idle", 0.3)
+	own_cam(PLATZ + Vector3(0, 2.6, 12.0), PLATZ + Vector3(0, 1.5, 0), 36)
+	await frames(6)
+	await shot("18_bewohner_npc")
+	await _clear()
+
+
+# ---------------------------------------------------------------- Kampfanzeigen, Shop, Leisten
+func job_kampf() -> void:                           # gestellte Kampfszene: Lebensbalken, Zahlen, Boss-Leiste, Meldungen
+	g.set_process(true)
+	hero_at(900.0)
+	g.hero["lvl"] = 12
+	g.hero["ranks"] = [3, 3, 3, 1]
+	g.hero["hp"] = g.skills.h_max_hp(g.hero) * 0.55
+	var k := 0
+	for t in ["grunt", "grunt", "tank", "archer", "fast", "grunt", "elite", "archer", "fast", "tank", "grunt", "grunt"]:
+		var u := unit(t, 1000.0 + (k % 4) * 45.0, -80.0 + (k % 6) * 30.0)
+		u["hp"] = u["max"] * (0.25 + 0.75 * fmod(k * 0.37, 1.0))
+		k += 1
+	await frames(25)
+	for i in 4:
+		g._float_text(["42", "118", "67", "+25"][i], g._wp(1000.0 + i * 30, -60.0 + i * 40, 0) + Vector3(0, 2.2, 0), [Color("#ffffff"), Color("#ffd166"), Color("#ffffff"), Color("#6fe08a")][i], 40, 2.0)
+	await frames(6)
+	await shot("14a_lebensbalken_kampfanzeigen")
+	unit("boss", 1130.0, 0.0)["hp"] *= 0.62
+	g.ui_alert("In 8 s: BOSSWELLE!", "danger", 30.0)
+	g._ui_tick(0.05)
+	await frames(12)
+	await shot("14b_bossleiste_meldung")
+	g.hero["hp"] = g.skills.h_max_hp(g.hero) * 0.15
+	await frames(12)
+	await shot("14c_wenig_leben_roter_rand")
+
+
+func job_ui() -> void:
+	await frames(20)
+	g.hero["lvl"] = 6
+	g.hero["sp"] = 1
+	g.hero["ranks"] = [2, 1, 1, 1]
+	await frames(10)
+	await shot("12a_faehigkeitenleiste_ganzes_bild")
+	g.ui._show_tip(0)
+	await frames(5)
+	await shot("12b_faehigkeit_hinweis")
+	g.ui._hide_tip(0)
+	g.ui.toggle_menu()
+	await frames(5)
+	await shot("12c_spielmenue_esc")
+
+
+func job_shop() -> void:
+	await frames(15)
+	g.hero["gold"] = 1500.0
+	for id in ["bigSword", "rake", "hat", "ruby", "bigStaff", "mightyBlade"]:
+		g.items.buy(g.hero, id)
+	g.items.buy(g.hero, "potion")
+	await frames(6)
+	await shot("11_inventar_ganzes_bild")
+	g.shop.toggle()
+	await frames(8)
+	await shot("10a_shop")
+	g.shop._set_tab(1)
+	g.shop._select("arcaneCrown")
+	await frames(8)
+	await shot("10b_shop_reiter2")
+	g.shop.toggle()
+	var cr := Control.new()
+	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	g.ui.menu_root.get_parent().add_child(cr)
+	g.shop.build_catalog(cr)
+	await frames(8)
+	await shot("10c_alle_item_symbole")
+
+
+# ---------------------------------------------------------------- Effekte (Aufbau wie --fxtest im Spiel, nur mit festen Bildschritten)
+func job_effekte() -> void:
+	ui(false)
+	var key: String = g.hero_key
+	var base := 1000.0
+	g.hero["lvl"] = 12
+	g.hero["hp"] = g.skills.h_max_hp(g.hero)
+	var list: Array = [["q", 0, 5], ["w", 1, 5], ["e", 2, 5], ["r", 3, 1]]
+	if key == "caster":
+		list = [["q", 0, 5], ["w", 1, 5], ["e", 2, 5], ["r_feuer", 3, 1], ["r_frost", 3, 1], ["r_blitz", 3, 1]]
+	for e in list:
+		for u in g.units.duplicate():
+			g._free(u["node"])
+		g.units.clear()
+		for z in g.zones.duplicate():
+			z["t"] = 0.0
+		for o in g.elems.duplicate():
+			o["t"] = 0.0
+		hero_at(base)
+		g.hero["ranks"] = [e[2] if e[1] == 0 else 3, 5, 5, 1]
+		g.hero["cds"] = [0.0, 0.0, 0.0, 0.0]
+		g.hero["buffs"] = {}
+		g.hero["hp"] = g.skills.h_max_hp(g.hero)
+		for i in 9:
+			var u := unit("grunt", base + 170.0 + (i % 3) * 55.0 + (i / 3) * 40.0, -90.0 + (i / 3) * 70.0 + (i % 3) * 20.0)
+			u["hp"] = 4000.0          # Übungsziel, das stehen bleibt
+			u["max"] = 4000.0
+		game_view(base + 130.0, 0.0, 20.0, 52.0)
+		await frames(45)
+		var m := {"dx": 300.0, "dy": 0.0, "dist": 300.0, "ang": 0.0, "wx": base + 250.0, "wy": 0.0}
+		var sk: String = e[0]
+		if key == "caster" and sk.begins_with("r"):
+			g.hero["last_elem"] = {"r_feuer": "fire", "r_frost": "frost", "r_blitz": "lightning"}[sk]
+			m["wx"] = base
+		g.skills.cast_slot(g.hero, e[1], m)
+		var marks := [5, 12, 27, 50]
+		var n := 0
+		for i in marks.size():
+			await frames(marks[i] - n)
+			n = marks[i]
+			await shot("15_%s_%s_%d" % [key, sk, i + 1])
+
+
+func job_levelup() -> void:
+	hero_at(1000.0)
+	game_view(1000.0, 0.0, 14.0, 52.0)
+	ui(false)
+	await frames(20)
+	g._gain_xp(g._xp_need(g.hero["lvl"]), g.hero)
+	await frames(14)
+	await shot("15_levelaufstieg")
+
+
+# ---------------------------------------------------------------- viele Monster (gestellt, ohne Partie)
+func job_masse() -> void:
+	hero_at(820.0)
+	g.hero["lvl"] = 15
+	g.hero["ranks"] = [5, 5, 5, 1]
+	await frames(20)
+	await shot("16_0_monster")
+	var mix := ["grunt", "grunt", "grunt", "tank", "archer", "fast", "grunt", "tank", "archer", "elite"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for ziel in [25, 50, 100, 200]:
+		while g.units.size() < ziel:
+			var k: int = g.units.size()
+			var u := unit(mix[k % mix.size()], 880.0 + rng.randf() * 420.0, rng.randf_range(-95.0, 95.0))
+			u["hp"] = u["max"] * rng.randf_range(0.3, 1.0)
+		await frames(20)
+		await shot("16_%d_monster" % ziel)
+	ui(false)
+	game_view(1100.0, 0.0, 40.0, 50.0)
+	await frames(15)
+	await shot("16_200_monster_ohne_ui_weit")
+
+
+## Boss einzeln (für vier Ansichten nebeneinander ist die Lane zu schmal)
+func job_boss() -> void:
+	ui(false)
+	cam.far = 60.0
+	(g.hero["node"] as Node3D).visible = false
+	g.set_process(false)
+	var h: float = float(Data_units()["boss"]["r"]) * 0.05 * 2.8
+	var p: String = g.unit_model_path("boss")
+	var platz := Vector3(0, 0, -72)
+	for e in [["09_boss_a_vorn_und_seite", [0.35, PI / 2.0], "Idle", 0.3], ["09_boss_b_hinten_und_seite", [PI, -PI / 2.0], "Idle", 0.3]]:
+		_figs(p, h, platz, 5.2, e[1], e[2], e[3])
+		own_cam(platz + Vector3(0, 4.6, 12.5), platz + Vector3(0, 1.7, 0), 38)
+		await frames(6)
+		await shot(e[0])
+		await _clear()
+	var k := 0
+	for an in [["Walk", 0.25], ["Attack", 0.5]]:
+		_figs(p, h, platz + Vector3((k - 0.5) * 5.2, 0, 0), 1.0, [0.6], an[0], an[1])
+		k += 1
+	own_cam(platz + Vector3(0, 4.6, 12.5), platz + Vector3(0, 1.7, 0), 38)
+	await frames(6)
+	await shot("09_boss_c_laufen_und_angriff")
+
+
+## Animationsposen der spielbaren Helden, je vier nebeneinander (acht passen nicht auf den Weg)
+func job_posen() -> void:
+	cam.far = 60.0
+	ui(false)
+	(g.hero["node"] as Node3D).visible = false
+	g.set_process(false)
+	var hm: Dictionary = g.HERO_MODEL
+	for e in [["tank", "05"], ["damage", "06"], ["caster", "07"]]:
+		var m: Array = hm[e[0]]
+		var tmp: Dictionary = g._make_figure(m[0], m[4])
+		var names: Array = Array((tmp["anim"] as AnimationPlayer).get_animation_list())
+		(tmp["model"] as Node).free()
+		for teil in 2:
+			var part: Array = names.slice(teil * 4, teil * 4 + 4)
+			for i in part.size():
+				var p := PLATZ + Vector3((i - (part.size() - 1) / 2.0) * 3.3, 0, 0)
+				_figs(m[0], m[4], p, 1.0, [0.5], part[i], 0.45)
+				var l := Label3D.new()
+				l.text = part[i]
+				l.font_size = 60
+				l.outline_size = 14
+				l.pixel_size = 0.006
+				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				l.position = p + Vector3(0, 4.0, 0)
+				l.add_to_group("aufbau")
+				g.add_child(l)
+			own_cam(PLATZ + Vector3(0, 3.0, 12.0), PLATZ + Vector3(0, 1.9, 0), 36)
+			await frames(6)
+			await shot("%s_%s_d%d_animationen" % [e[1], e[0], teil + 1])
+			await _clear()
+
+
+## Alle Item-Symbole vollständig (Testansicht des Spiels, auf eigener Ebene, damit nichts darüber liegt)
+func job_katalog() -> void:
+	await frames(10)
+	ui(false)
+	var cl := CanvasLayer.new()
+	cl.layer = 100
+	g.add_child(cl)
+	var cr := Control.new()
+	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(cr)
+	g.shop.build_catalog(cr)
+	await frames(8)
+	await shot("10c_alle_item_symbole")

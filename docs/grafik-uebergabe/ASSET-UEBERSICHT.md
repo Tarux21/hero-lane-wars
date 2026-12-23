@@ -124,7 +124,7 @@ Alle sechs sind selbst gemacht (`make_monsters.py`).
 
 Dazu: Levelaufstieg, Giftpfützen, Sporen beim Tod, Treffer- und Krit-Effekte, Rauch, Funken, Glühwürmchen, Wasserstrudel.
 
-**Gefundener Fehler (nicht behoben):** `_dagger_mesh()` in `fx.gd:1707` sucht den fliegenden Dolch im **alten** Schurken-Modell (`rpg/Rogue.gltf`). Das wird seit dem Heldentausch nicht mehr geladen. Deshalb fliegen bei Wirbel, Sprung und Dolchhagel **graue Quader statt Dolche**. Siehe Bilder `15_damage_*`.
+**Gefundener Fehler (nicht behoben):** `_dagger_mesh()` in `fx.gd:1707` sucht den fliegenden Dolch im **alten** Schurken-Modell (`rpg/Rogue.gltf`). Das wird seit dem Heldentausch nicht mehr geladen. Deshalb fliegen bei Wirbel, Sprung und Dolchhagel **dunkle, glatte Stäbe statt Dolche** (Ersatzform: ein Quader). Siehe `15_damage_q_1` und `15_damage_r_3`.
 
 **Unstimmigkeit:** Der fliegende Schild des Tanks (`make_shield()`, `fx.gd:1123`) ist noch der alte dunkle Turmschild mit violettem Rand. Am Arm trägt der Tank inzwischen einen blauen Schild.
 

@@ -105,6 +105,7 @@ Aufruf: `<Godot> --path godot -- <Parameter>`. Auswahl: `--shot=bild.png`, `--si
 | `code/umgebung-licht.gd.txt` | Licht, Umgebung, Schatten |
 | `code/effekt-beispiel.gd.txt` | Partikelbaustein und ein vollständiger Effekt |
 | `code/item-symbole.gd.txt` | PNG-Haken und gezeichnete Symbole |
+| `code/aufnahme-skript.gd.txt` | Skript, mit dem diese Bilder und Messwerte entstanden sind. Gehört nicht zum Spiel |
 | `code/burg_lane.gdshader.txt` | Bodenshader mit Pflaster und Feldweg |
 
 Heldenmodelle und gekaufte Pakete liegen bewusst nicht bei: Ihre Weitergabe ist lizenzrechtlich noch nicht dokumentiert (siehe `ASSET-UEBERSICHT.md`, Abschnitt Lizenzen).

@@ -35,7 +35,7 @@ Werte je Bild bei 2560×1440. „Schatten“ ist der zusätzliche Durchgang, in 
 
 Die Oberfläche kommt mit rund 190–200 Zeichenaufrufen dazu, bei offenem Shop sind es 742, weil jedes Symbol aus vielen Einzelflächen gezeichnet wird. Fertige Symbolbilder würden das stark senken.
 
-**Lesart:** Schon ohne ein einziges Monster zeichnet das Spiel 8 bis 14 Millionen Dreiecke je Bild. Der **Schattendurchgang ist teurer als das sichtbare Bild**. Eine leere Karte sollte bei dieser Kameraperspektive eher bei 1 bis 2 Millionen liegen (Erfahrungswert, keine Messung).
+**Lesart:** Schon ohne ein einziges Monster zeichnet das Spiel 7 bis 14 Millionen Dreiecke je Bild. Der **Schattendurchgang ist teurer als das sichtbare Bild**. Eine leere Karte sollte bei dieser Kameraperspektive eher bei 1 bis 2 Millionen liegen (Erfahrungswert, keine Messung).
 
 ### Speicher
 | | Wert |
@@ -59,7 +59,24 @@ Die Oberfläche kommt mit rund 190–200 Zeichenaufrufen dazu, bei offenem Shop 
 
 ## 3. Messwerte mit vielen Monstern (gestellt)
 
-<!--MASSE-->
+Spielkamera, 2560×1440, Karte „Burg“, Grafikstufe „Hoch“, Monster in fester Mischung (40 % Pilzling, 20 % Borkengolem, 20 % Dornspinne, 10 % Pestratte, 10 % Sumpftroll). Bilder: `16_0_monster` bis `16_200_monster`. Es sind gezählte Mengen aus Standbildern, **keine FPS**.
+
+| Monster auf der Lane | Zeichenaufrufe Bild | Zeichenaufrufe Schatten | Dreiecke Bild (Mio.) | Dreiecke Schatten (Mio.) | Skelette | laufende Animationen |
+|---|---|---|---|---|---|---|
+| 0 | 342 | 1.948 | 4,5 | 4,4 | 41 | 41 |
+| 25 | 535 | 2.318 | 4,6 | 4,5 | 66 | 66 |
+| 50 | 706 | 2.676 | 4,6 | 4,5 | 91 | 91 |
+| 100 | 1.033 | 3.390 | 4,6 | 4,6 | 141 | 141 |
+| 200 | 1.682 | 4.815 | 4,7 | 4,9 | 241 | 241 |
+
+**Was das bedeutet**
+- **Mit der Monsterzahl wachsen die Zeichenaufrufe, nicht die Dreiecke.** Von 0 auf 200 Monster steigen die Aufrufe von 2.290 auf 6.497 (fast das Dreifache), die Dreiecke nur um 7 %. Das macht die Aufrufe zum ersten Verdächtigen. Ob sie auf dem echten PC wirklich bremsen, muss eine FPS-Messung zeigen.
+- **Jedes Monster kostet rund 21 Zeichenaufrufe:** knapp 7 im Bild und gut 14 für Schatten. Ursache sind 5 bis 9 Materialflächen je Modell, zwei Balkenflächen und mehrere Schattenstufen.
+- **Folge für neue Monster:** Ein Modell mit doppelt so vielen Dreiecken, aber nur einem Material käme mit deutlich weniger Zeichenaufrufen aus als die heutigen. Die Regel „ein Material je Monster“ ist wichtiger als wenige Dreiecke.
+- Speicher: praktisch gleich (+13 MB Puffer), da gleiche Monster ihr Modell teilen.
+- Dazu kommen je Monster ein Skelett, eine laufende Animation und 11 Knoten. Was das an Rechenzeit kostet, ist **unbekannt**.
+- Bei 200 Monstern liegen einige über dem oberen Bildrand. Die Werte im Bild sind daher eher etwas zu niedrig.
+- Effekte, Geschosse und Schadenszahlen einer echten Schlacht sind **nicht** enthalten.
 
 ## 4. Die fünf größten Kostenstellen
 
@@ -129,10 +146,10 @@ Eigenes Skelett, eigene Animation, zwei Balkenflächen mit je eigenem Material. 
 
 Ziel: 60 Bilder pro Sekunde bei 1920×1080 mit 100 sichtbaren Monstern auf einem Mittelklasse-PC. Auf welchem Rechner das gelten soll, muss der Projektinhaber noch festlegen.
 
-| | Heute (leere Karte) | Ziel (mit 100 Monstern) |
-|---|---|---|
-| Zeichenaufrufe gesamt, mit Schatten | ca. 1.100–2.850 | unter 1.500 |
-| Dreiecke gesamt, mit Schatten | 7–14 Mio. | unter 3 Mio. |
-| Texturen im Grafikspeicher | ca. 1.360 MB (nach Editor-Import grob 1.000 MB weniger) | unter 400 MB |
-| Aktive Partikel | ca. 270 | unter 2.000 |
-| Lichter mit Schatten | 1 | 1 |
+| | Heute (leere Karte) | Heute (mit 100 Monstern, `16_100_monster`) | Ziel (mit 100 Monstern) |
+|---|---|---|---|
+| Zeichenaufrufe gesamt, mit Schatten | ca. 1.100–2.850 | 4.423 | unter 1.500 |
+| Dreiecke gesamt, mit Schatten | 7–14 Mio. | 9,2 Mio. | unter 3 Mio. |
+| Texturen im Grafikspeicher | ca. 1.360 MB (nach Editor-Import grob 1.000 MB weniger) | gleich | unter 400 MB |
+| Aktive Partikel | ca. 270 | gleich, ohne Kampfeffekte | unter 2.000 |
+| Lichter mit Schatten | 1 | 1 | 1 |
