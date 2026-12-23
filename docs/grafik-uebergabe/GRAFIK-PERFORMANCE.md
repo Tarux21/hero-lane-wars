@@ -33,7 +33,7 @@ Werte je Bild bei 2560×1440. „Schatten“ ist der zusätzliche Durchgang, in 
 | Felder (03c) | 160 | 905 | 4,3 Mio. | 3,9 Mio. |
 | Waldrand, Monster-Eingang (04e) | 75 | 337 | 4,3 Mio. | 9,8 Mio. |
 
-Die Oberfläche kommt mit rund 190–200 Zeichenaufrufen dazu.
+Die Oberfläche kommt mit rund 190–200 Zeichenaufrufen dazu, bei offenem Shop sind es 742, weil jedes Symbol aus vielen Einzelflächen gezeichnet wird. Fertige Symbolbilder würden das stark senken.
 
 **Lesart:** Schon ohne ein einziges Monster zeichnet das Spiel 8 bis 14 Millionen Dreiecke je Bild. Der **Schattendurchgang ist teurer als das sichtbare Bild**. Eine leere Karte sollte bei dieser Kameraperspektive eher bei 1 bis 2 Millionen liegen (Erfahrungswert, keine Messung).
 
