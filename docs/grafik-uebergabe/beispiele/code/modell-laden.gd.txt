@@ -1,0 +1,67 @@
+# Auszug aus dem Projekt Hero Lane Wars, Commit 91e678a, unverändert. Nur zum Lesen, nicht lauffähig.
+# Quelle: godot/scripts/game.gd, Zeilen 1983-2046
+
+func unit_model_path(type: String) -> String:
+	var v: String = UNIT_MODEL[type]
+	return v if v.begins_with("res://") else "monsters/%s.gltf" % v
+
+
+## Erzeugt ein Monster auf einer Lane der Seite `side_idx`. from_side: Seite, die es geschickt hat (-1 = Welle).
+## Figuren (Quaternius, CC0, als Platzhalter): werden zur Laufzeit aus den glTF-Dateien geladen und gemerkt.
+const MODEL_DIR := "res://assets/quaternius/"
+## Held-Modelle: [Datei, Angriffsanimation, Laufanimation, Ruheanimation, Höhe in m, Laufgeschwindigkeit der Laufanimation in m/s (Beine im natürlichen Tempo; sonst 5)]
+const HERO_MODEL := {"tank": ["res://assets/heroes/Tank.glb", "Sword_Attack", "Run", "Idle", 3.0, 8.5], "damage": ["res://assets/heroes/Rogue.glb", "Dagger_Attack", "Run", "Idle", 2.9, 8.5], "caster": ["res://assets/heroes/Mage.glb", "Staff_Attack", "Run", "Idle", 2.9, 8.5],
+	"ranger": ["res://assets/heroes/Ranger.glb", "Attack", "Run", "Idle", 2.8, 8.5], "druid": ["res://assets/heroes/Druid.glb", "Attack", "Run", "Idle", 2.8, 8.5], "necro": ["res://assets/heroes/Necro.glb", "Attack", "Run", "Idle", 2.9, 8.5]}
+const UNIT_MODEL := {"grunt": "res://assets/monsters/Pilzling.glb", "tank": "res://assets/monsters/Borkengolem.glb", "archer": "res://assets/monsters/Dornspinne.glb", "fast": "res://assets/monsters/Pestratte.glb", "elite": "res://assets/monsters/Sumpftroll.glb", "boss": "res://assets/monsters/Gifthydra.glb"}
+const LOOP_ANIMS := ["Idle", "Walk", "Run", "Flying", "Attacking_Idle", "Run_Weapon", "Idle_Weapon"]
+var model_cache: Dictionary = {}
+
+
+## Karte mit eigener Gestaltung (map_nachtwald.gd bzw. map_burg.gd) statt der alten Klötzchen-Karte
+func _themed() -> bool:
+	return map_theme == "nachtwald" or map_theme == "burg"
+
+
+## Lädt ein Modell und skaliert es auf die Höhe `height` (m). Gibt {} zurück, wenn es nicht geladen werden kann.
+## Ergebnis: {"model": Node3D, "anim": AnimationPlayer, "cur": "", "yaw": 0.0}
+func _make_figure(path: String, height: float) -> Dictionary:
+	if not model_cache.has(path):
+		var root: Node = null
+		var st := GLTFState.new()
+		var doc := GLTFDocument.new()
+		if doc.append_from_file(path if path.begins_with("res://") else MODEL_DIR + path, st) == OK:
+			root = doc.generate_scene(st)
+		var info := {"root": root, "h": 1.0}
+		if root != null:
+			var top := 0.0
+			for mi in root.find_children("*", "MeshInstance3D", true, false):
+				top = maxf(top, (mi as MeshInstance3D).get_aabb().end.y * (mi as MeshInstance3D).scale.y)
+			info["h"] = maxf(0.1, top)
+			var ap0 := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap0 != null:
+				for an in ap0.get_animation_list():
+					ap0.get_animation(an).loop_mode = Animation.LOOP_LINEAR if an in LOOP_ANIMS else Animation.LOOP_NONE
+		model_cache[path] = info
+	var ci: Dictionary = model_cache[path]
+	if ci["root"] == null:
+		return {}
+	var model := (ci["root"] as Node).duplicate() as Node3D
+	var holder := Node3D.new()
+	holder.add_child(model)
+	model.scale = Vector3.ONE * (height / float(ci["h"]))
+	return {"model": holder, "inner": model, "anim": model.find_child("AnimationPlayer", true, false), "cur": "", "yaw": 0.0}
+
+
+## Spielt eine Animation, wenn sie sich ändert (weich übergeblendet).
+func _play_anim(fig: Dictionary, name: String) -> void:
+	var ap: AnimationPlayer = fig["anim"]
+	if ap != null and fig.get("restart", false) and ap.has_animation(name):     # Auto-Angriff: Animation bei jedem Schlag von vorn
+		fig["restart"] = false
+		fig["cur"] = name
+		ap.play(name, 0.06)
+		ap.seek(0.0, true)
+		return
+	if ap == null or fig["cur"] == name or not ap.has_animation(name):
+		return
+	fig["cur"] = name
+	ap.play(name, 0.15)

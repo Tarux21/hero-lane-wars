@@ -1,0 +1,72 @@
+# Auszug aus dem Projekt Hero Lane Wars, Commit 91e678a, unverändert. Nur zum Lesen, nicht lauffähig.
+# Quelle: godot/scripts/game.gd, Zeilen 570-601
+
+func _build_world() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#2a3a22")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#b9c2cc")
+	env.ambient_light_energy = 0.7
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-60, -25, 0)
+	sun.light_color = Color("#fff1d6")
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	add_child(sun)
+
+	mc = NachtLib.COLORS if map_theme == "nachtwald" else BurgLib.BCOLORS if map_theme == "burg" else {"ground": Color("#4b6b30"), "lane": Color("#a89462"), "strip": Color("#8d7d55"), "wall": Color("#4c4f55"), "wall_top": Color("#5f636b"), "river": Color("#1f5fa8"), "plaza": Color("#8b8272"), "fog": Color(0.62, 0.68, 0.78, 0.72)}
+	decor = BurgLib.new(self) if map_theme == "burg" else NachtLib.new(self)
+	if _themed():
+		decor.setup_environment(env, sun)
+	_build_map()
+	_build_fog()
+
+	cam = Camera3D.new()
+	cam.fov = 45
+	cam.far = 500
+	add_child(cam)
+
+
+
+# Quelle: godot/scripts/map_burg.gd, Zeilen 193-208
+
+func setup_environment(env: Environment, sun: DirectionalLight3D) -> void:
+	env.background_color = Color("#9cc3e6")
+	env.ambient_light_color = Color("#c9d3e6")
+	env.ambient_light_energy = 0.75
+	env.fog_enabled = false
+	env.glow_enabled = true
+	env.glow_intensity = 0.4
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.2
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	sun.light_color = Color("#ffe2b0")
+	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-48, -35, 0)          # warme Nachmittagssonne von links, lange Schatten
+
+# Quelle: godot/scripts/game.gd, Zeilen 2426-2440 (Grafikstufen)
+
+func apply_settings() -> void:
+	var u = Data.user
+	if snd != null:
+		snd.volume = 0.0 if u.mute else u.volume
+	if sun != null:
+		sun.shadow_enabled = u.gfx >= 1
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][u.gfx]
+	Engine.max_fps = u.fps_cap
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if u.vsync else DisplayServer.VSYNC_DISABLED)
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS      # Texte und Rahmen werden in der neuen Größe scharf gezeichnet (nicht nur gestreckt)
+	var win := get_window()
+	win.content_scale_size = win.size                                            # Basisgröße = aktuelle Fenstergröße: Faktor 1,0 bleibt exakt 1:1 (scharf), nur die Einstellung skaliert
+	if not win.size_changed.is_connected(_on_window_resized):
+		win.size_changed.connect(_on_window_resized)
+	get_window().content_scale_factor = u.ui_scale

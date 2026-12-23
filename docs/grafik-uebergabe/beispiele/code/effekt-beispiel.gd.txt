@@ -1,0 +1,170 @@
+# Auszug aus dem Projekt Hero Lane Wars, Commit 91e678a, unverändert. Nur zum Lesen, nicht lauffähig.
+# Quelle: godot/scripts/fx.gd, Zeilen 131-262 (Bausteine)
+
+func _pmat(tex: Texture2D, additive: bool) -> StandardMaterial3D:
+	var key := "%d_%s" % [tex.get_instance_id(), additive]
+	if pmats.has(key):
+		return pmats[key]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = tex
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.particles_anim_h_frames = 1
+	m.particles_anim_v_frames = 1
+	pmats[key] = m
+	return m
+
+
+func _ramp(stops: Array) -> Gradient:
+	## stops: [[Position, Color], ...]
+	var gr := Gradient.new()
+	var offs := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for s in stops:
+		offs.append(float(s[0]))
+		cols.append(s[1])
+	gr.offsets = offs
+	gr.colors = cols
+	return gr
+
+
+func _curve(vals: Array) -> Curve:
+	var c := Curve.new()
+	for i in vals.size():
+		c.add_point(Vector2(float(i) / maxf(1.0, vals.size() - 1.0), float(vals[i])))
+	return c
+
+
+## Partikel-Emitter nach Beschreibung. Schlüssel: amount, life, once, explo, local, tex, add, shape (point|sphere|ring), radius, inner,
+## height, dir, spread, vmin, vmax, grav, smin, smax, curve, ramp, damp
+func _ps(o: Dictionary) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = o.get("qsize", Vector2.ONE)
+	q.material = _pmat(o.get("tex", tex_glow), bool(o.get("add", true)))
+	p.mesh = q
+	p.amount = maxi(1, int(round(float(o.get("amount", 20)) * Data.user.particle_factor())))     # Grafikqualität: weniger Partikel
+	p.lifetime = float(o.get("life", 1.0))
+	p.one_shot = bool(o.get("once", false))
+	p.explosiveness = float(o.get("explo", 0.0))
+	p.local_coords = bool(o.get("local", false))
+	p.randomness = 0.6
+	match str(o.get("shape", "point")):
+		"sphere":
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			p.emission_sphere_radius = float(o.get("radius", 0.3))
+		"ring":
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			p.emission_ring_axis = Vector3.UP
+			p.emission_ring_radius = float(o.get("radius", 1.0))
+			p.emission_ring_inner_radius = float(o.get("inner", 0.0))
+			p.emission_ring_height = float(o.get("height", 0.1))
+	p.direction = o.get("dir", Vector3.UP)
+	p.spread = float(o.get("spread", 20.0))
+	p.initial_velocity_min = float(o.get("vmin", 1.0))
+	p.initial_velocity_max = float(o.get("vmax", 2.0))
+	p.gravity = o.get("grav", Vector3.ZERO)
+	p.scale_amount_min = float(o.get("smin", 0.5))
+	p.scale_amount_max = float(o.get("smax", 1.0))
+	if o.has("curve"):
+		p.scale_amount_curve = o["curve"]
+	if o.has("ramp"):
+		p.color_ramp = o["ramp"]
+	p.damping_min = float(o.get("dmin", 0.0))
+	p.damping_max = float(o.get("dmax", 0.0))
+	var amax := float(o.get("ang", 180.0))
+	p.angle_min = -amax
+	p.angle_max = amax
+	p.emitting = true
+	return p
+
+
+func _w(x: float, y: float, side: int) -> Vector3:
+	return g._wp(x, y, side)
+
+
+## Setzt einen Effekt-Knoten in die Welt; er wird nach `life` Sekunden entfernt und auf der Gegner-Seite ausgeblendet.
+func _put(node: Node3D, pos: Vector3, life: float) -> void:
+	g.add_child(node)
+	node.position = pos
+	g.fx_nodes.append({"node": node, "t": life})
+
+
+func _light(col: Color, energy: float, rng_m: float, life: float, pos: Vector3, decay: bool = true) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy * Data.user.light_factor()               # Grafikqualität: Effektlichter schwächer oder aus
+	l.omni_range = rng_m
+	l.shadow_enabled = false
+	_put(l, pos, life)
+	if decay:
+		var tw := l.create_tween()
+		tw.tween_property(l, "light_energy", 0.0, life)
+	return l
+
+
+func _glow_sprite(col: Color, size: float, life: float, pos: Vector3, grow: float = 1.0) -> void:
+	## Ein einzelner heller Fleck (Blitz), blendet aus
+	var p := _ps({"amount": 1, "life": life, "once": true, "explo": 1.0, "local": true, "vmin": 0.0, "vmax": 0.0, "smin": size, "smax": size,
+		"ramp": _ramp([[0.0, Color(col.r, col.g, col.b, 0.0)], [0.15, col], [1.0, Color(col.r, col.g, col.b, 0.0)]]),
+		"curve": _curve([0.5, 1.0 * grow])})
+	_put(p, pos, life + 0.2)
+
+
+func _ring_wave(pos: Vector3, col: Color, r_end: float, life: float, y: float = 0.15) -> void:
+	## Flache Druckwelle am Boden, wächst und blendet aus
+	var node := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.0, 2.0)
+	qm.orientation = PlaneMesh.FACE_Y
+	node.mesh = qm
+	var m := _flat_mat(tex_ring, col, true)
+	node.material_override = m
+	node.scale = Vector3.ONE * 0.1
+	_put(node, pos + Vector3(0, y, 0), life + 0.1)
+	var tw := node.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(node, "scale", Vector3.ONE * r_end, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+
+
+# Quelle: godot/scripts/fx.gd, Zeilen 442-473 (Explosion)
+
+func explosion(x: float, y: float, side: int, size: float, col: Color) -> void:
+	explosion_at(_w(x, y, side), size, col, false)
+
+
+func explosion_at(pos: Vector3, size: float, col: Color, big: bool) -> void:
+	if g.test_mode:
+		return
+	var warm := Color(1.0, 0.85, 0.5, 1.0)
+	_glow_sprite(Color(1.0, 0.9, 0.6, 1.0), 5.0 * size, 0.22, pos + Vector3(0, 0.6, 0), 1.6)
+	_light(col, 4.0 * size, 11.0 * size, 0.45, pos + Vector3(0, 1.5, 0))
+	var fire := _ps({"amount": int(34 * size), "life": 0.75, "once": true, "explo": 0.95, "shape": "sphere", "radius": 0.35 * size, "dir": Vector3.UP, "spread": 70.0,
+		"vmin": 2.0 * size, "vmax": 6.5 * size, "smin": 1.0 * size, "smax": 2.2 * size, "dmin": 2.0, "dmax": 4.0,
+		"grav": Vector3(0, 1.0, 0), "curve": _curve([0.5, 1.0, 0.2]),
+		"ramp": _ramp([[0.0, warm], [0.25, Color(col.r, col.g, col.b, 0.9)], [0.7, Color(0.35, 0.08, 0.02, 0.5)], [1.0, Color(0.1, 0.05, 0.03, 0.0)]])})
+	_put(fire, pos + Vector3(0, 0.3, 0), 1.2)
+	var sparks := _ps({"amount": int(30 * size), "life": 0.9, "once": true, "explo": 1.0, "shape": "sphere", "radius": 0.2, "dir": Vector3.UP, "spread": 75.0,
+		"vmin": 4.0 * size, "vmax": 11.0 * size, "smin": 0.1, "smax": 0.22, "grav": Vector3(0, -12.0, 0),
+		"ramp": _ramp([[0.0, Color(1.0, 0.95, 0.6, 1.0)], [0.5, Color(1.0, 0.5, 0.1, 0.9)], [1.0, Color(0.6, 0.1, 0.0, 0.0)]])})
+	_put(sparks, pos + Vector3(0, 0.3, 0), 1.3)
+	var smoke := _ps({"amount": int(12 * size), "life": 1.8, "once": true, "explo": 0.7, "add": false, "shape": "sphere", "radius": 0.5 * size, "dir": Vector3.UP, "spread": 60.0,
+		"vmin": 0.6, "vmax": 2.0, "smin": 1.5 * size, "smax": 3.0 * size, "grav": Vector3(0, 0.4, 0), "curve": _curve([0.4, 1.0]),
+		"ramp": _ramp([[0.0, Color(0.1, 0.09, 0.08, 0.0)], [0.15, Color(0.14, 0.12, 0.1, 0.55)], [1.0, Color(0.1, 0.1, 0.1, 0.0)]])})
+	_put(smoke, pos + Vector3(0, 0.5, 0), 2.2)
+	_ring_wave(pos, Color(1.0, 0.65, 0.3, 0.9), 4.5 * size, 0.5)
+	if big:
+		_ring_wave(pos, Color(1.0, 0.45, 0.15, 0.7), 8.0, 0.8, 0.12)
+		var rocks := _ps({"amount": 16, "life": 1.1, "once": true, "explo": 1.0, "shape": "sphere", "radius": 0.4, "dir": Vector3.UP, "spread": 55.0,
+			"vmin": 5.0, "vmax": 11.0, "smin": 0.2, "smax": 0.38, "grav": Vector3(0, -16.0, 0), "add": false,
+			"ramp": _ramp([[0.0, Color(0.2, 0.15, 0.1, 1.0)], [0.8, Color(0.1, 0.08, 0.06, 0.9)], [1.0, Color(0.1, 0.08, 0.06, 0.0)]])})
+		_put(rocks, pos + Vector3(0, 0.3, 0), 1.5)
+
+
